@@ -1,0 +1,20 @@
+# .NET
+bin/
+obj/
+/packages/
+
+# Rider
+.idea
+riderModule.iml
+/_ReSharper.Caches/
+
+# Blazor
+wwwroot/_framework/
+wwwroot/_content/
+
+# JS
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
