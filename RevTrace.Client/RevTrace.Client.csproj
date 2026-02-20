@@ -15,4 +15,8 @@
       <Folder Include="wwwroot\js\" />
     </ItemGroup>
 
+    <ItemGroup>
+      <ProjectReference Include="..\RevTrace.Shared\RevTrace.Shared.csproj" />
+    </ItemGroup>
+
 </Project>

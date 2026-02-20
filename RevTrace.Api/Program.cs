@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using RevTrace.Api.Data;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -7,6 +10,15 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+builder.Services.AddCors();
+
+builder.Services.AddDbContext<TraceContext>(options => options.UseNpgsql(
+        builder.Configuration.GetConnectionString("TraceContext"),
+        ntsOptions => ntsOptions.UseNetTopologySuite()
+    )
+);
+
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -14,6 +26,13 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
+
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<TraceContext>();
+    context.Database.EnsureCreated();
+    DbInitializer.Initialize(context);
 }
 
 app.UseHttpsRedirection();
