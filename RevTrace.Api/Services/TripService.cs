@@ -28,7 +28,7 @@ public class TripService(TraceContext context)
 
     public async Task<TripDetailsDto?> GetTripAsync(Guid tripId)
     {
-        var trip = await context.Trips.FirstOrDefaultAsync(t => t.TripId == tripId);
+        var trip = await context.Trips.AsNoTracking().FirstOrDefaultAsync(t => t.TripId == tripId);
         
         if (trip == null)
             return null;
@@ -54,7 +54,7 @@ public class TripService(TraceContext context)
         };
 
         context.Trips.Add(newTrip);
-        context.SaveChangesAsync();
+        context.SaveChanges();
         
         return new TripListDto
         {
