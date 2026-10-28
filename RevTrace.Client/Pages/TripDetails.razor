@@ -1,0 +1,480 @@
+@page "/trips/{TripId:guid}"
+@using System.Globalization
+@using System.Text.Json
+@using RevTrace.Shared.Trip
+@using RevTrace.Shared.TripDataframe
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<PageTitle>Trip details · RevTrace</PageTitle>
+
+<main class="trip-details-page">
+    @if (isLoading)
+    {
+        <div class="trip-details-state" role="status">
+            <span class="trip-details-spinner"></span>
+            Loading trip details...
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(loadError))
+    {
+        <section class="trip-details-state trip-details-error" role="alert">
+            <p class="trip-details-eyebrow">Trip unavailable</p>
+            <h1>We couldn't load this trip</h1>
+            <p>@loadError</p>
+            <a class="trip-detail-back" href="/trips">Back to trips</a>
+        </section>
+    }
+    else if (trip is not null)
+    {
+        <header class="trip-details-heading">
+            <div>
+                <a class="trip-detail-back" href="/trips">← All trips</a>
+                <p class="trip-details-eyebrow">Journey report</p>
+                <h1>@DisplayTitle</h1>
+                <p class="trip-details-subtitle">
+                    @trip.StartTime.ToLocalTime().ToString("dddd, MMMM d, yyyy · h:mm tt")
+                    <span aria-hidden="true">·</span>
+                    @(trip.EndTime is null ? "In progress" : DurationLabel)
+                </p>
+            </div>
+            <div class="trip-details-actions">
+                <button class="trip-action-button" type="button" @onclick="StartEditing" disabled="@isSaving">Edit trip</button>
+                <button class="trip-action-button trip-delete-button" type="button" @onclick="ShowDeleteDialog" disabled="@isSaving">Delete trip</button>
+            </div>
+        </header>
+
+        @if (!string.IsNullOrWhiteSpace(actionError))
+        {
+            <div class="trip-action-error" role="alert">@actionError</div>
+        }
+
+        @if (isEditing && editModel is not null)
+        {
+            <section class="trip-edit-panel" aria-labelledby="edit-trip-heading">
+                <div class="trip-section-heading">
+                    <div>
+                        <p class="trip-details-eyebrow">Trip settings</p>
+                        <h2 id="edit-trip-heading">Edit trip details</h2>
+                    </div>
+                </div>
+                <EditForm Model="editModel" OnValidSubmit="SaveTrip">
+                    <DataAnnotationsValidator />
+                    <div class="trip-edit-grid">
+                        <label>
+                            <span>Trip title</span>
+                            <InputText @bind-Value="editModel.Title" maxlength="50" />
+                            <ValidationMessage For="@(() => editModel.Title)" />
+                        </label>
+                        <label>
+                            <span>Distance (meters)</span>
+                            <InputNumber @bind-Value="editModel.Distance" min="0" />
+                            <ValidationMessage For="@(() => editModel.Distance)" />
+                        </label>
+                        <label>
+                            <span>Start time</span>
+                            <InputDate @bind-Value="editModel.StartTime" Type="InputDateType.DateTimeLocal" />
+                        </label>
+                        <label>
+                            <span>End time</span>
+                            <InputDate @bind-Value="editModel.EndTime" Type="InputDateType.DateTimeLocal" />
+                            <small>Leave blank while the trip is in progress.</small>
+                        </label>
+                    </div>
+                    @if (editModel.EndTime is { } endTime && endTime < editModel.StartTime)
+                    {
+                        <p class="trip-form-error" role="alert">End time must be after the start time.</p>
+                    }
+                    <div class="trip-edit-actions">
+                        <button class="trip-action-button" type="button" @onclick="CancelEditing" disabled="@isSaving">Cancel</button>
+                        <button class="trip-action-button trip-save-button" type="submit" disabled="@isSaving">
+                            @(isSaving ? "Saving..." : "Save changes")
+                        </button>
+                    </div>
+                </EditForm>
+            </section>
+        }
+
+        <section class="trip-map-panel" aria-labelledby="route-heading">
+            <div class="trip-section-heading">
+                <div>
+                    <p class="trip-details-eyebrow">Route overview</p>
+                    <h2 id="route-heading">Your journey</h2>
+                </div>
+                <span class="trip-route-count">@routePoints.Count route points</span>
+            </div>
+            @if (routePoints.Count > 1)
+            {
+                <div class="trip-map-canvas">
+                    <svg viewBox="0 0 800 440" role="img" aria-label="Map showing the route for @DisplayTitle" preserveAspectRatio="xMidYMid meet">
+                        <defs>
+                            <pattern id="detailMapGrid" width="42" height="42" patternUnits="userSpaceOnUse">
+                                <path d="M42 0H0V42" fill="none" stroke="#d7e4e6" stroke-width="1" />
+                            </pattern>
+                        </defs>
+                        <rect width="800" height="440" fill="#edf4f2" />
+                        <rect width="800" height="440" fill="url(#detailMapGrid)" />
+                        <g class="trip-map-streets">
+                            <path d="M-30 92 210 38l185 71 160-52 280 70M-40 258l223-52 188 94 203-55 258 78M66-30l64 183-42 151 95 176M354-20l-32 161 82 141-22 184M622-30l-68 170 71 115-21 207M-20 385l224-69 189 57 159-68 282 35" />
+                            <path d="m-20 162 206 48 100-90 165 32 127-86 178 41M116 450l45-127 152-47 148 92 70-79 183 34" />
+                        </g>
+                        <polyline class="trip-route-shadow" points="@RouteLine" />
+                        <polyline class="trip-route-line" points="@RouteLine" />
+                        <circle class="trip-route-start" cx="@routePoints[0].XText" cy="@routePoints[0].YText" r="9" />
+                        <circle class="trip-route-finish" cx="@routePoints[^1].XText" cy="@routePoints[^1].YText" r="9" />
+                    </svg>
+                </div>
+                <div class="trip-map-legend">
+                    <span><i class="trip-legend-start"></i>Start</span>
+                    <span><i class="trip-legend-finish"></i>Finish</span>
+                    <span>Route coordinates stay on this device.</span>
+                </div>
+            }
+            else
+            {
+                <div class="trip-no-route">
+                    <span aria-hidden="true">⌁</span>
+                    <p>No route coordinates were recorded for this trip.</p>
+                </div>
+            }
+        </section>
+
+        <section class="trip-summary-grid" aria-label="Trip data summary">
+            <article class="trip-stat-card">
+                <span>Distance</span>
+                <strong>@FormatDistance(trip.Distance)</strong>
+                <small>Recorded trip distance</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Duration</span>
+                <strong>@DurationLabel</strong>
+                <small>@(trip.EndTime is null ? "Trip still in progress" : "Total drive time")</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Average speed</span>
+                <strong>@FormatMeasurement(averageSpeed, "km/h")</strong>
+                <small>From @speedSampleCount speed samples</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Maximum speed</span>
+                <strong>@FormatMeasurement(maximumSpeed, "km/h")</strong>
+                <small>Recorded during this trip</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Average revs</span>
+                <strong>@FormatMeasurement(averageRpm, "RPM")</strong>
+                <small>From @rpmSampleCount engine samples</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Peak revs</span>
+                <strong>@FormatMeasurement(maximumRpm, "RPM")</strong>
+                <small>Recorded during this trip</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Average coolant</span>
+                <strong>@FormatMeasurement(averageCoolant, "°C")</strong>
+                <small>From @coolantSampleCount temperature samples</small>
+            </article>
+            <article class="trip-stat-card">
+                <span>Peak coolant</span>
+                <strong>@FormatMeasurement(maximumCoolant, "°C")</strong>
+                <small>@samples.Count telemetry samples total</small>
+            </article>
+        </section>
+
+        <details class="trip-telemetry-panel">
+            <summary>Telemetry samples <span>@samples.Count recorded</span></summary>
+            @if (samples.Count == 0)
+            {
+                <p class="trip-no-samples">No telemetry samples were recorded for this trip.</p>
+            }
+            else
+            {
+                <div class="trip-telemetry-scroll">
+                    <table>
+                        <thead>
+                            <tr><th>Time</th><th>Speed</th><th>Revs</th><th>Coolant</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sample in samples)
+                            {
+                                <tr @key="sample.TimeStamp">
+                                    <td>@sample.TimeStamp.ToLocalTime().ToString("MMM d, yyyy · h:mm:ss tt")</td>
+                                    <td>@FormatMeasurement(sample.Speed, "km/h")</td>
+                                    <td>@FormatMeasurement(sample.Rpm, "RPM")</td>
+                                    <td>@FormatMeasurement(sample.CoolantTemp, "°C")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </details>
+
+        @if (showDeleteDialog)
+        {
+            <div class="trip-delete-backdrop" @onclick="CancelDelete">
+                <section class="trip-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-trip-heading" aria-describedby="delete-trip-description" @onclick:stopPropagation="true">
+                    <span class="trip-delete-icon" aria-hidden="true">!</span>
+                    <p class="trip-details-eyebrow">Please confirm</p>
+                    <h2 id="delete-trip-heading">Delete this trip?</h2>
+                    <p id="delete-trip-description">This permanently deletes “@DisplayTitle” and its associated telemetry and route data.</p>
+                    @if (!string.IsNullOrWhiteSpace(deleteError))
+                    {
+                        <p class="trip-form-error" role="alert">@deleteError</p>
+                    }
+                    <div class="trip-edit-actions">
+                        <button class="trip-action-button" type="button" @onclick="CancelDelete" disabled="@isDeleting">Keep trip</button>
+                        <button class="trip-action-button trip-delete-button" type="button" @onclick="DeleteTrip" disabled="@isDeleting">
+                            @(isDeleting ? "Deleting..." : "Delete trip")
+                        </button>
+                    </div>
+                </section>
+            </div>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid TripId { get; set; }
+
+    private TripDetailsDto? trip;
+    private TripListDto? editModel;
+    private List<TripDataframeDto> samples = [];
+    private List<RoutePoint> routePoints = [];
+    private bool isLoading = true;
+    private bool isEditing;
+    private bool isSaving;
+    private bool isDeleting;
+    private bool showDeleteDialog;
+    private string? loadError;
+    private string? actionError;
+    private string? deleteError;
+
+    private string DisplayTitle => string.IsNullOrWhiteSpace(trip?.Title) ? "Untitled trip" : trip.Title;
+    private string RouteLine => string.Join(" ", routePoints.Select(point => $"{point.XText},{point.YText}"));
+    private string DurationLabel => trip?.EndTime is { } endTime
+        ? FormatDuration(endTime - trip.StartTime)
+        : FormatDuration(DateTime.UtcNow - trip!.StartTime);
+
+    private int? averageSpeed => Average(samples.Where(sample => sample.Speed.HasValue).Select(sample => (double)sample.Speed!.Value));
+    private int? maximumSpeed => Maximum(samples.Where(sample => sample.Speed.HasValue).Select(sample => (double)sample.Speed!.Value));
+    private int speedSampleCount => samples.Count(sample => sample.Speed.HasValue);
+    private int? averageRpm => Average(samples.Where(sample => sample.Rpm.HasValue).Select(sample => (double)sample.Rpm!.Value));
+    private int? maximumRpm => Maximum(samples.Where(sample => sample.Rpm.HasValue).Select(sample => (double)sample.Rpm!.Value));
+    private int rpmSampleCount => samples.Count(sample => sample.Rpm.HasValue);
+    private int? averageCoolant => Average(samples.Where(sample => sample.CoolantTemp.HasValue).Select(sample => (double)sample.CoolantTemp!.Value));
+    private int? maximumCoolant => Maximum(samples.Where(sample => sample.CoolantTemp.HasValue).Select(sample => (double)sample.CoolantTemp!.Value));
+    private int coolantSampleCount => samples.Count(sample => sample.CoolantTemp.HasValue);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            var tripTask = Http.GetFromJsonAsync<TripDetailsDto>($"trips/{TripId}");
+            var samplesTask = Http.GetFromJsonAsync<List<TripDataframeDto>>($"dataframes/{TripId}");
+            var routeTask = Http.GetFromJsonAsync<List<TripDataframeRouteDto>>($"dataframes/route/{TripId}");
+            await Task.WhenAll(tripTask, samplesTask, routeTask);
+
+            trip = await tripTask ?? throw new JsonException("The trips API returned an empty trip.");
+            samples = await samplesTask ?? [];
+            routePoints = BuildRoute(await routeTask);
+        }
+        catch (HttpRequestException)
+        {
+            loadError = "The trip could not be found or the RevTrace API is unavailable.";
+        }
+        catch (JsonException)
+        {
+            loadError = "The RevTrace API returned trip data that couldn't be read.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void StartEditing()
+    {
+        if (trip is null)
+            return;
+
+        editModel = new TripListDto
+        {
+            TripId = TripId,
+            VehicleId = trip.VehicleId,
+            Title = trip.Title,
+            StartTime = trip.StartTime.ToLocalTime(),
+            EndTime = trip.EndTime?.ToLocalTime(),
+            Distance = trip.Distance
+        };
+        actionError = null;
+        isEditing = true;
+    }
+
+    private void CancelEditing()
+    {
+        isEditing = false;
+        editModel = null;
+    }
+
+    private async Task SaveTrip()
+    {
+        var currentTrip = trip;
+        if (editModel is null || currentTrip is null)
+            return;
+        if (editModel.EndTime is { } endTime && endTime < editModel.StartTime)
+            return;
+
+        isSaving = true;
+        actionError = null;
+        try
+        {
+            var update = new TripListDto
+            {
+                TripId = editModel.TripId,
+                VehicleId = editModel.VehicleId,
+                Title = editModel.Title,
+                StartTime = DateTime.SpecifyKind(editModel.StartTime, DateTimeKind.Local).ToUniversalTime(),
+                EndTime = editModel.EndTime is { } localEnd
+                    ? DateTime.SpecifyKind(localEnd, DateTimeKind.Local).ToUniversalTime()
+                    : null,
+                Distance = editModel.Distance
+            };
+
+            using var response = await Http.PutAsJsonAsync("trips", update);
+            if (!response.IsSuccessStatusCode)
+            {
+                actionError = "Couldn't save the trip. Please check the details and try again.";
+                return;
+            }
+
+            var updatedTrip = await response.Content.ReadFromJsonAsync<TripListDto>();
+            if (updatedTrip is null)
+                throw new JsonException("The trips API returned an empty updated trip.");
+
+            currentTrip.Title = updatedTrip.Title;
+            currentTrip.StartTime = updatedTrip.StartTime;
+            currentTrip.EndTime = updatedTrip.EndTime;
+            currentTrip.Distance = updatedTrip.Distance;
+            isEditing = false;
+            editModel = null;
+        }
+        catch (HttpRequestException)
+        {
+            actionError = "Couldn't reach the RevTrace API to save this trip.";
+        }
+        catch (JsonException)
+        {
+            actionError = "The RevTrace API returned an invalid response while saving this trip.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void ShowDeleteDialog()
+    {
+        deleteError = null;
+        showDeleteDialog = true;
+    }
+
+    private void CancelDelete()
+    {
+        if (!isDeleting)
+            showDeleteDialog = false;
+    }
+
+    private async Task DeleteTrip()
+    {
+        isDeleting = true;
+        deleteError = null;
+        try
+        {
+            using var response = await Http.DeleteAsync($"trips/{TripId}");
+            if (!response.IsSuccessStatusCode)
+            {
+                deleteError = response.StatusCode == System.Net.HttpStatusCode.NotFound
+                    ? "This trip has already been deleted."
+                    : "Couldn't delete the trip. Please try again.";
+                return;
+            }
+
+            Navigation.NavigateTo("/trips");
+        }
+        catch (HttpRequestException)
+        {
+            deleteError = "Couldn't reach the RevTrace API to delete this trip.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
+    private static List<RoutePoint> BuildRoute(IReadOnlyCollection<TripDataframeRouteDto>? route)
+    {
+        var coordinates = route?
+            .Where(point => point.Latitude is { } latitude && point.Longitude is { } longitude
+                            && double.IsFinite(latitude) && double.IsFinite(longitude)
+                            && latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180)
+            .Select(point => (Latitude: point.Latitude!.Value, Longitude: point.Longitude!.Value))
+            .ToList() ?? [];
+        if (coordinates.Count < 2)
+            return [];
+
+        var minLatitude = coordinates.Min(point => point.Latitude);
+        var maxLatitude = coordinates.Max(point => point.Latitude);
+        var minLongitude = coordinates.Min(point => point.Longitude);
+        var maxLongitude = coordinates.Max(point => point.Longitude);
+        var longitudeScale = Math.Max(Math.Cos(((minLatitude + maxLatitude) / 2) * Math.PI / 180), 0.01);
+        var latitudeRange = Math.Max(maxLatitude - minLatitude, 0.0001);
+        var longitudeRange = Math.Max((maxLongitude - minLongitude) * longitudeScale, 0.0001);
+        var scale = Math.Min(700 / longitudeRange, 360 / latitudeRange);
+        var offsetX = (800 - longitudeRange * scale) / 2;
+        var offsetY = (440 - latitudeRange * scale) / 2;
+
+        return coordinates.Select(point => new RoutePoint(
+            offsetX + (point.Longitude - minLongitude) * longitudeScale * scale,
+            440 - offsetY - (point.Latitude - minLatitude) * scale)).ToList();
+    }
+
+    private static int? Average(IEnumerable<double> values)
+    {
+        var list = values.ToList();
+        return list.Count == 0 ? null : (int)Math.Round(list.Average());
+    }
+
+    private static int? Maximum(IEnumerable<double> values)
+    {
+        var list = values.ToList();
+        return list.Count == 0 ? null : (int)Math.Round(list.Max());
+    }
+
+    private static string FormatMeasurement(int? value, string unit) => value is { } measurement
+        ? $"{measurement:N0} {unit}"
+        : "—";
+
+    private static string FormatDistance(int distance) =>
+        distance > 0 ? $"{distance / 1000d:0.0} km" : "—";
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration < TimeSpan.Zero)
+            return "—";
+        if (duration.TotalDays >= 1)
+            return $"{(int)duration.TotalDays}d {duration.Hours}h {duration.Minutes:D2}m";
+        return duration.TotalHours >= 1
+            ? $"{(int)duration.TotalHours}h {duration.Minutes:D2}m"
+            : $"{duration.Minutes}m {duration.Seconds:D2}s";
+    }
+
+    private sealed class RoutePoint(double x, double y)
+    {
+        public string XText { get; } = x.ToString("0.##", CultureInfo.InvariantCulture);
+        public string YText { get; } = y.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+}

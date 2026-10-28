@@ -4,6 +4,8 @@ namespace RevTrace.Shared.Vehicle;
 
 public class VehicleDetailsDto
 {
+    public Guid VehicleId { get; set; }
+
     public string Name { get; set; } = "";
     
     public VehicleTypes Type { get; set; } = VehicleTypes.Car;

@@ -1,0 +1,469 @@
+﻿@page "/garage/{VehicleId:guid}"
+@using System.Globalization
+@using System.Text.Json
+@using RevTrace.Shared.Trip
+@using RevTrace.Shared.Vehicle
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<PageTitle>@(vehicle is null ? "Vehicle" : vehicle.Name)</PageTitle>
+
+<div class="vehicle-details-page">
+    <a class="back-to-garage" href="/garage">
+        <span aria-hidden="true">←</span> Back to garage
+    </a>
+
+    @if (isLoading)
+    {
+        <div class="vehicle-details-loading" role="status">
+            <span class="vehicle-details-spinner"></span>
+            Loading vehicle details...
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="vehicle-details-error" role="alert">
+            <p>@errorMessage</p>
+            <button type="button" class="btn btn-primary" @onclick="LoadVehicle">Try again</button>
+        </div>
+    }
+    else if (vehicle is not null)
+    {
+        @if (!string.IsNullOrWhiteSpace(actionErrorMessage))
+        {
+            <div class="vehicle-action-error" role="alert">@actionErrorMessage</div>
+        }
+
+        <section class="vehicle-hero" aria-labelledby="vehicle-title">
+            <div class="vehicle-photo-frame">
+                <div class="vehicle-photo-placeholder" role="img" aria-label="@($"{vehicle.Type} illustration, no vehicle photo provided")">
+                    <span class="photo-type-label">@vehicle.Type</span>
+                    <VehicleTypeSymbol Type="@vehicle.Type" />
+                    <span class="photo-placeholder-label">Vehicle photo</span>
+                </div>
+            </div>
+            <div class="vehicle-hero-copy">
+                @if (isEditing && editVehicle is not null)
+                {
+                    <p class="vehicle-details-eyebrow">Edit vehicle</p>
+                    <h1 id="vehicle-title" class="vehicle-edit-title">Update your details</h1>
+                    <EditForm Model="editVehicle" OnValidSubmit="SaveVehicle">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary />
+                        <div class="vehicle-edit-grid">
+                            <div>
+                                <label for="edit-vehicle-name" class="form-label">Name</label>
+                                <InputText id="edit-vehicle-name" class="form-control" @bind-Value="editVehicle.Name" />
+                            </div>
+                            <div>
+                                <label for="edit-vehicle-type" class="form-label">Type</label>
+                                <InputSelect id="edit-vehicle-type" class="form-select" @bind-Value="editVehicle.Type">
+                                    @foreach (var type in Enum.GetValues<VehicleTypes>())
+                                    {
+                                        <option value="@type">@type</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label for="edit-vehicle-make" class="form-label">Make</label>
+                                <InputText id="edit-vehicle-make" class="form-control" @bind-Value="editVehicle.Make" />
+                            </div>
+                            <div>
+                                <label for="edit-vehicle-model" class="form-label">Model</label>
+                                <InputText id="edit-vehicle-model" class="form-control" @bind-Value="editVehicle.Model" />
+                            </div>
+                            <div>
+                                <label for="edit-vehicle-year" class="form-label">Year</label>
+                                <InputNumber id="edit-vehicle-year" class="form-control" @bind-Value="editVehicle.Year" min="1886" max="9999" />
+                            </div>
+                            <div>
+                                <label for="edit-vehicle-vin" class="form-label">VIN <span class="edit-optional">(optional)</span></label>
+                                <InputText id="edit-vehicle-vin" class="form-control" @bind-Value="editVehicle.Vin" maxlength="17" />
+                            </div>
+                        </div>
+                        <div class="vehicle-edit-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                @(isSaving ? "Saving..." : "Save changes")
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelEditing" disabled="@isSaving">
+                                Cancel
+                            </button>
+                        </div>
+                    </EditForm>
+                }
+                else
+                {
+                    <p class="vehicle-details-eyebrow">Your vehicle</p>
+                    <h1 id="vehicle-title">@vehicle.Name</h1>
+                    <p class="vehicle-full-model">@vehicle.Year @vehicle.Make @vehicle.Model</p>
+                    <div class="vehicle-tags">
+                        <span class="vehicle-detail-tag">@vehicle.Type</span>
+                        @if (!string.IsNullOrWhiteSpace(vehicle.Vin))
+                        {
+                            <span class="vehicle-detail-tag">VIN @vehicle.Vin</span>
+                        }
+                    </div>
+                    <p class="vehicle-added-date">In your garage since @vehicle.CreatedAt.ToString("MMMM yyyy")</p>
+                    <div class="vehicle-management-actions">
+                        <button type="button" class="btn btn-primary" @onclick="StartEditing" disabled="@isSaving">
+                            Edit vehicle
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" @onclick="ShowDeleteConfirmation" disabled="@isSaving">
+                            Delete vehicle
+                        </button>
+                    </div>
+                }
+            </div>
+        </section>
+
+        @if (showDeleteConfirmation)
+        {
+            <div class="delete-dialog-backdrop">
+                <section class="delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-vehicle-heading" aria-describedby="delete-vehicle-description">
+                    <span class="delete-dialog-icon" aria-hidden="true">!</span>
+                    <p class="vehicle-details-eyebrow">This cannot be undone</p>
+                    <h2 id="delete-vehicle-heading">Delete @vehicle.Name?</h2>
+                    <p id="delete-vehicle-description">
+                        This will permanently delete this vehicle and every trip recorded with it, including any active trip.
+                    </p>
+                    @if (!string.IsNullOrWhiteSpace(deleteErrorMessage))
+                    {
+                        <p class="delete-error" role="alert">@deleteErrorMessage</p>
+                    }
+                    <div class="delete-dialog-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelDelete" disabled="@isDeleting">
+                            Keep vehicle
+                        </button>
+                        <button type="button" class="btn btn-danger" @onclick="DeleteVehicle" disabled="@isDeleting">
+                            @(isDeleting ? "Deleting..." : "Delete vehicle and trips")
+                        </button>
+                    </div>
+                </section>
+            </div>
+        }
+
+        <section class="vehicle-trip-section" aria-labelledby="vehicle-trips-heading">
+            <header class="vehicle-trip-heading">
+                <div>
+                    <p class="vehicle-details-eyebrow">The journey log</p>
+                    <h2 id="vehicle-trips-heading">Past trips</h2>
+                </div>
+                <a class="vehicle-trip-link" href="/trips">All trips <span aria-hidden="true">↗</span></a>
+            </header>
+
+            @if (!string.IsNullOrWhiteSpace(tripsErrorMessage))
+            {
+                <div class="vehicle-trip-error" role="alert">@tripsErrorMessage</div>
+            }
+            else if (isLoadingTrips)
+            {
+                <div class="vehicle-trips-loading" role="status">
+                    <span class="vehicle-details-spinner"></span>
+                    Loading trip history...
+                </div>
+            }
+            else if (trips.Count > 0)
+            {
+                <div class="vehicle-trip-list">
+                    @foreach (var trip in trips)
+                    {
+                        <a class="vehicle-trip-card" href="@($"/trips/{trip.TripId}")" @key="trip.TripId" aria-label="@($"View details for {(string.IsNullOrWhiteSpace(trip.Title) ? "Untitled trip" : trip.Title)}")">
+                            <span class="vehicle-trip-icon" aria-hidden="true">
+                                <svg viewBox="0 0 48 48" fill="none">
+                                    <path d="M8 36c9-1 8-20 18-21 7-1 8 13 14 12" />
+                                    <circle cx="8" cy="36" r="3" />
+                                    <circle cx="40" cy="27" r="3" />
+                                </svg>
+                            </span>
+                            <div class="vehicle-trip-copy">
+                                <h3>@(string.IsNullOrWhiteSpace(trip.Title) ? "Untitled trip" : trip.Title)</h3>
+                                <span>@trip.StartTime.ToString("MMM d, yyyy · h:mm tt")</span>
+                            </div>
+                            <div class="vehicle-trip-stats">
+                                <strong>@FormatDuration(trip.EndTime!.Value - trip.StartTime)</strong>
+                                <span>@FormatDistance(trip.Distance)</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+
+                @if (hasNextTripPage || currentTripPage > 1)
+                {
+                    <nav class="vehicle-trip-pagination" aria-label="Vehicle trip history pages">
+                        <button class="trip-page-button" @onclick="LoadNewerTrips" disabled="@(currentTripPage == 1 || isLoadingTrips)">
+                            <span aria-hidden="true">←</span> Newer
+                        </button>
+                        <span>Page @currentTripPage</span>
+                        <button class="trip-page-button" @onclick="LoadOlderTrips" disabled="@(!hasNextTripPage || isLoadingTrips)">
+                            Older <span aria-hidden="true">→</span>
+                        </button>
+                    </nav>
+                }
+            }
+            else
+            {
+                <div class="no-vehicle-trips">
+                    <span class="no-trips-route" aria-hidden="true">⌁</span>
+                    <div>
+                        <h3>No past trips yet</h3>
+                        <p>Trips recorded with this vehicle will appear here.</p>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private const int TripPageSize = 10;
+
+    [Parameter] public Guid VehicleId { get; set; }
+
+    private VehicleDetailsDto? vehicle;
+    private VehicleCreateDto? editVehicle;
+    private List<TripListDto> trips = [];
+    private bool isLoading = true;
+    private bool isLoadingTrips;
+    private bool isEditing;
+    private bool isSaving;
+    private bool isDeleting;
+    private bool showDeleteConfirmation;
+    private bool hasNextTripPage;
+    private int currentTripPage = 1;
+    private string? errorMessage;
+    private string? tripsErrorMessage;
+    private string? actionErrorMessage;
+    private string? deleteErrorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        currentTripPage = 1;
+        isEditing = false;
+        editVehicle = null;
+        showDeleteConfirmation = false;
+        actionErrorMessage = null;
+        await LoadVehicle();
+    }
+
+    private async Task LoadVehicle()
+    {
+        isLoading = true;
+        errorMessage = null;
+        tripsErrorMessage = null;
+        vehicle = null;
+
+        try
+        {
+            using var response = await Http.GetAsync($"vehicles/{VehicleId}");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                errorMessage = "This vehicle could not be found.";
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = $"Could not load vehicle details (API returned {(int)response.StatusCode}).";
+                return;
+            }
+
+            vehicle = await response.Content.ReadFromJsonAsync<VehicleDetailsDto>()
+                      ?? throw new JsonException("The vehicle API returned an empty response.");
+
+            await LoadTrips();
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Couldn't load vehicle details. Check that the RevTrace API is running, then try again.";
+        }
+        catch (JsonException)
+        {
+            errorMessage = "The vehicle API returned data that couldn't be read.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadTrips()
+    {
+        if (vehicle is null)
+            return;
+
+        isLoadingTrips = true;
+        tripsErrorMessage = null;
+
+        try
+        {
+            var pageTrips = await Http.GetFromJsonAsync<List<TripListDto>>(
+                                $"trips/vehicle/{vehicle.VehicleId}?page={currentTripPage}&pageSize={TripPageSize}")
+                            ?? throw new JsonException("The trip API returned an empty response.");
+
+            trips = pageTrips;
+            hasNextTripPage = pageTrips.Count == TripPageSize;
+        }
+        catch (HttpRequestException)
+        {
+            tripsErrorMessage = "Couldn't load this vehicle's trip history. Try again.";
+        }
+        catch (JsonException)
+        {
+            tripsErrorMessage = "Trip history returned data that couldn't be read.";
+        }
+        finally
+        {
+            isLoadingTrips = false;
+        }
+    }
+
+    private async Task LoadNewerTrips()
+    {
+        if (currentTripPage <= 1)
+            return;
+
+        currentTripPage--;
+        await LoadTrips();
+    }
+
+    private async Task LoadOlderTrips()
+    {
+        if (!hasNextTripPage)
+            return;
+
+        currentTripPage++;
+        await LoadTrips();
+    }
+
+    private void StartEditing()
+    {
+        if (vehicle is null)
+            return;
+
+        actionErrorMessage = null;
+        editVehicle = new VehicleCreateDto
+        {
+            VehicleId = vehicle.VehicleId,
+            Name = vehicle.Name,
+            Type = vehicle.Type,
+            Make = vehicle.Make,
+            Model = vehicle.Model,
+            Year = vehicle.Year,
+            Vin = vehicle.Vin
+        };
+        isEditing = true;
+    }
+
+    private void CancelEditing()
+    {
+        isEditing = false;
+        editVehicle = null;
+        actionErrorMessage = null;
+    }
+
+    private async Task SaveVehicle()
+    {
+        if (editVehicle is null)
+            return;
+
+        isSaving = true;
+        actionErrorMessage = null;
+
+        try
+        {
+            using var response = await Http.PutAsJsonAsync("vehicles", editVehicle);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                actionErrorMessage = "This vehicle no longer exists. Return to the garage and refresh the list.";
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                actionErrorMessage = $"Could not save vehicle changes (API returned {(int)response.StatusCode}).";
+                return;
+            }
+
+            vehicle = await response.Content.ReadFromJsonAsync<VehicleDetailsDto>()
+                      ?? throw new JsonException("The vehicle API returned an empty response.");
+            isEditing = false;
+            editVehicle = null;
+        }
+        catch (HttpRequestException)
+        {
+            actionErrorMessage = "Could not save changes. Check that the RevTrace API is running, then try again.";
+        }
+        catch (JsonException)
+        {
+            actionErrorMessage = "The updated vehicle data could not be read.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void ShowDeleteConfirmation()
+    {
+        actionErrorMessage = null;
+        deleteErrorMessage = null;
+        showDeleteConfirmation = true;
+    }
+
+    private void CancelDelete()
+    {
+        if (isDeleting)
+            return;
+
+        showDeleteConfirmation = false;
+        deleteErrorMessage = null;
+    }
+
+    private async Task DeleteVehicle()
+    {
+        if (vehicle is null)
+            return;
+
+        isDeleting = true;
+        deleteErrorMessage = null;
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"vehicles/{vehicle.VehicleId}");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                deleteErrorMessage = "This vehicle no longer exists.";
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                deleteErrorMessage = $"Could not delete the vehicle (API returned {(int)response.StatusCode}).";
+                return;
+            }
+
+            Navigation.NavigateTo("/garage");
+        }
+        catch (HttpRequestException)
+        {
+            deleteErrorMessage = "Could not delete the vehicle. Check that the RevTrace API is running, then try again.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration < TimeSpan.Zero)
+            return "—";
+
+        return duration.TotalHours >= 1
+            ? $"{(int)duration.TotalHours}h {duration.Minutes:D2}m"
+            : $"{duration.Minutes}m {duration.Seconds:D2}s";
+    }
+
+    private static string FormatDistance(int distance) =>
+        distance <= 0 ? "— km" : $"{distance / 1000d:0.0} km";
+}

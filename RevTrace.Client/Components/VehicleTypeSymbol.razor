@@ -1,0 +1,16 @@
+﻿@using RevTrace.Shared.Vehicle
+
+<svg class="vehicle-type-symbol" viewBox="0 0 120 60" fill="none" aria-hidden="true">
+    <path d="@SymbolPath" />
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public VehicleTypes Type { get; set; }
+
+    private string SymbolPath => Type switch
+    {
+        VehicleTypes.Motorcycle => "M22 39h19l13-17h19l14 17h12M54 22l-9-8h-9M68 22l-7 17M39 39a9 9 0 1 0 0 .1M91 39a9 9 0 1 0 0 .1M78 20l5-7h9",
+        VehicleTypes.Truck => "M12 18h59v25H12zM71 27h19l17 14v2H71zM16 43a8 8 0 1 0 0 .1M89 43a8 8 0 1 0 0 .1M90 28v13H75V28z",
+        _ => "m14 37 5-14a6 6 0 0 1 5.7-4h66.6a6 6 0 0 1 5.7 4l5 14v10h-9v-5H23v5h-9V37ZM21 37h78M34 23l5-4h34l10 18M29 47a7 7 0 1 0 0 .1M89 47a7 7 0 1 0 0 .1"
+    };
+}

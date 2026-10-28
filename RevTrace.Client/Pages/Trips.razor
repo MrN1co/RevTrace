@@ -1,0 +1,263 @@
+﻿@page "/trips"
+@using System.Globalization
+@using System.Text.Json
+@using RevTrace.Shared.Trip
+@using RevTrace.Shared.TripDataframe
+@inject HttpClient Http
+
+<PageTitle>Trips</PageTitle>
+
+<div class="trips-page">
+    <header class="trips-heading">
+        <div>
+            <p class="trips-eyebrow">The miles behind you</p>
+            <h1>Your trips</h1>
+            <p class="trips-subtitle">Every drive, mapped and remembered.</p>
+        </div>
+        <div class="trip-total">
+            <span class="trip-total-number">@totalTripCount@(hasNextPage ? "+" : "")</span>
+            <span>@(totalTripCount == 1 && !hasNextPage ? "trip" : "trips")</span>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="trips-error" role="alert">
+            <span>@errorMessage</span>
+            <button type="button" @onclick="LoadTrips">Try again</button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="trips-loading" role="status">
+            <span class="trips-spinner"></span>
+            Loading your trips...
+        </div>
+    }
+    else if (trips.Count > 0)
+    {
+        <section class="trip-list" aria-label="Trip history">
+            @foreach (var trip in trips)
+            {
+                <a class="trip-card" href="@($"/trips/{trip.TripId}")" @key="trip.TripId" aria-label="@($"View details for {trip.DisplayTitle}")">
+                    <div class="trip-route-thumbnail" aria-hidden="true">
+                        <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+                            <path class="thumbnail-roads" d="M-15 24 42 42 86 12l54 25 38-14 80 33M-8 83l50-25 56 21 38-39 48 31 65-16M24-12l15 46-13 33 25 61M122-12l-8 51 31 32-19 58M198-10l-22 48 26 32-7 51" />
+                            @if (trip.RoutePoints.Count > 1)
+                            {
+                                <polyline class="thumbnail-route-shadow" points="@trip.RouteLine" />
+                                <polyline class="thumbnail-route" points="@trip.RouteLine" />
+                                <circle class="thumbnail-start" cx="@trip.RoutePoints[0].XText" cy="@trip.RoutePoints[0].YText" r="3.5" />
+                                <circle class="thumbnail-finish" cx="@trip.RoutePoints[^1].XText" cy="@trip.RoutePoints[^1].YText" r="3.5" />
+                            }
+                            else
+                            {
+                                <path class="thumbnail-placeholder-route" d="M54 78c22-30 43-6 63-23s39-25 68-7" />
+                            }
+                        </svg>
+                        <span class="thumbnail-distance">@FormatDistance(trip.Distance)</span>
+                    </div>
+                    <div class="trip-card-content">
+                        <div class="trip-card-title-row">
+                            <h2>@trip.DisplayTitle</h2>
+                            @if (trip.IsActive)
+                            {
+                                <span class="trip-active-badge"><span></span>Active</span>
+                            }
+                        </div>
+                        <div class="trip-card-meta">
+                            <span class="trip-meta-item">
+                                <svg viewBox="0 0 20 20" aria-hidden="true">
+                                    <circle cx="10" cy="10" r="7" />
+                                    <path d="M10 6v4l2.5 1.5" />
+                                </svg>
+                                @trip.DurationLabel
+                            </span>
+                            <span class="trip-meta-divider"></span>
+                            <span class="trip-meta-item">
+                                <svg viewBox="0 0 20 20" aria-hidden="true">
+                                    <rect x="3" y="4.5" width="14" height="12" rx="2" />
+                                    <path d="M6.5 2.5v4M13.5 2.5v4M3 8h14" />
+                                </svg>
+                                <time datetime="@trip.StartTime.ToString("O", CultureInfo.InvariantCulture)">
+                                    @trip.StartTime.ToString("MMM d, yyyy · h:mm tt")
+                                </time>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="trip-card-index" aria-hidden="true">
+                        @trip.IndexLabel
+                    </div>
+                </a>
+            }
+        </section>
+
+        @if (hasPreviousPage || hasNextPage)
+        {
+            <nav class="trip-pagination" aria-label="Trip history pages">
+                <button class="pagination-button" @onclick="LoadPreviousPage" disabled="@(!hasPreviousPage || isLoading)">
+                    <span aria-hidden="true">←</span> Newer
+                </button>
+                <span class="pagination-label">Page @currentPage</span>
+                <button class="pagination-button" @onclick="LoadNextPage" disabled="@(!hasNextPage || isLoading)">
+                    Older <span aria-hidden="true">→</span>
+                </button>
+            </nav>
+        }
+    }
+    else if (string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <section class="trips-empty">
+            <span class="empty-route-mark" aria-hidden="true">
+                <svg viewBox="0 0 64 64">
+                    <path d="M14 49c9-19 13-26 22-29 7-2 10 1 14 5" />
+                    <circle cx="14" cy="49" r="4" />
+                    <circle cx="50" cy="25" r="4" />
+                </svg>
+            </span>
+            <h2>No trips just yet</h2>
+            <p>Your completed drives will appear here, with their routes and details.</p>
+            <a href="/" class="trips-empty-link">Back to dashboard <span aria-hidden="true">→</span></a>
+        </section>
+    }
+</div>
+
+@code {
+    private const int PageSize = 24;
+    private List<TripCardModel> trips = [];
+    private int currentPage = 1;
+    private int totalTripCount;
+    private bool hasPreviousPage;
+    private bool hasNextPage;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTrips();
+    }
+
+    private async Task LoadTrips()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            var pageTrips = await Http.GetFromJsonAsync<List<TripListDto>>(
+                                $"trips?page={currentPage}&pageSize={PageSize}")
+                            ?? throw new JsonException("The trips API returned an empty response.");
+
+            var routeTasks = pageTrips.Select(async trip =>
+            {
+                var route = await Http.GetFromJsonAsync<List<TripDataframeRouteDto>>(
+                    $"dataframes/route/{trip.TripId}");
+                return (trip, route);
+            });
+            var tripsWithRoutes = await Task.WhenAll(routeTasks);
+
+            trips = tripsWithRoutes
+                .Select((result, index) => new TripCardModel(result.trip, BuildRoute(result.route), (currentPage - 1) * PageSize + index + 1))
+                .ToList();
+
+            hasPreviousPage = currentPage > 1;
+            hasNextPage = pageTrips.Count == PageSize;
+            totalTripCount = (currentPage - 1) * PageSize + pageTrips.Count + (hasNextPage ? 1 : 0);
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Couldn't load trips. Check that the RevTrace API is running, then try again.";
+        }
+        catch (JsonException)
+        {
+            errorMessage = "The trips API returned data that couldn't be read.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static List<RoutePoint> BuildRoute(IReadOnlyCollection<TripDataframeRouteDto>? route)
+    {
+        var coordinates = route?
+            .Where(point => point.Latitude is { } latitude && point.Longitude is { } longitude
+                            && double.IsFinite(latitude) && double.IsFinite(longitude)
+                            && latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180)
+            .Select(point => (Latitude: point.Latitude!.Value, Longitude: point.Longitude!.Value))
+            .ToList() ?? [];
+
+        if (coordinates.Count < 2)
+            return [];
+
+        var minLatitude = coordinates.Min(point => point.Latitude);
+        var maxLatitude = coordinates.Max(point => point.Latitude);
+        var minLongitude = coordinates.Min(point => point.Longitude);
+        var maxLongitude = coordinates.Max(point => point.Longitude);
+        var longitudeScale = Math.Max(Math.Cos(((minLatitude + maxLatitude) / 2) * Math.PI / 180), 0.01);
+        var latitudeRange = Math.Max(maxLatitude - minLatitude, 0.0001);
+        var longitudeRange = Math.Max((maxLongitude - minLongitude) * longitudeScale, 0.0001);
+        var scale = Math.Min(204 / longitudeRange, 90 / latitudeRange);
+        var offsetX = (240 - longitudeRange * scale) / 2;
+        var offsetY = (120 - latitudeRange * scale) / 2;
+
+        return coordinates.Select(point => new RoutePoint(
+            offsetX + (point.Longitude - minLongitude) * longitudeScale * scale,
+            120 - offsetY - (point.Latitude - minLatitude) * scale)).ToList();
+    }
+
+    private static string FormatDistance(int distance) =>
+        distance <= 0 ? "Trip route" : $"{distance / 1000d:0.0} km";
+
+    private async Task LoadPreviousPage()
+    {
+        if (currentPage <= 1)
+            return;
+
+        currentPage--;
+        await LoadTrips();
+    }
+
+    private async Task LoadNextPage()
+    {
+        if (!hasNextPage)
+            return;
+
+        currentPage++;
+        await LoadTrips();
+    }
+
+    private sealed class TripCardModel(TripListDto trip, List<RoutePoint> routePoints, int index)
+    {
+        public Guid TripId { get; } = trip.TripId;
+        public string? Title { get; } = trip.Title;
+        public DateTime StartTime { get; } = trip.StartTime;
+        public DateTime? EndTime { get; } = trip.EndTime;
+        public int Distance { get; } = trip.Distance;
+        public List<RoutePoint> RoutePoints { get; } = routePoints;
+        public bool IsActive => EndTime is null;
+        public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? "Untitled trip" : Title;
+        public string DurationLabel => EndTime is { } endTime
+            ? FormatDuration(endTime - StartTime)
+            : $"In progress · {FormatDuration(DateTime.Now - StartTime)}";
+        public string IndexLabel => $"#{index:D2}";
+        public string RouteLine => string.Join(" ", RoutePoints.Select(point => $"{point.XText},{point.YText}"));
+    }
+
+    private sealed class RoutePoint(double x, double y)
+    {
+        public string XText { get; } = x.ToString("0.##", CultureInfo.InvariantCulture);
+        public string YText { get; } = y.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration < TimeSpan.Zero)
+            return "—";
+
+        return duration.TotalHours >= 1
+            ? $"{(int)duration.TotalHours}h {duration.Minutes:D2}m"
+            : $"{duration.Minutes}m {duration.Seconds:D2}s";
+    }
+}

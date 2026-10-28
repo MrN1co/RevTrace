@@ -1,0 +1,567 @@
+.vehicle-details-page {
+    width: min(100%, 980px);
+    margin: 0 auto;
+}
+
+.back-to-garage {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 1.25rem;
+    color: #64788b;
+    font-size: 0.88rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.back-to-garage:hover {
+    color: #087f70;
+}
+
+.vehicle-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+    align-items: center;
+    gap: clamp(1.5rem, 5vw, 3.5rem);
+    padding: clamp(1.25rem, 4vw, 2rem);
+    border: 1px solid #e2e9ef;
+    border-radius: 1.25rem;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 14px 36px rgba(16, 36, 62, 0.055);
+}
+
+.vehicle-photo-frame {
+    min-width: 0;
+}
+
+.vehicle-photo-placeholder {
+    position: relative;
+    display: flex;
+    min-height: 260px;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px dashed #cbdedb;
+    border-radius: 1rem;
+    background:
+        radial-gradient(ellipse at 50% 77%, rgba(68, 196, 171, 0.16), transparent 62%),
+        linear-gradient(145deg, #f3faf8, #f3f6fa);
+}
+
+.vehicle-photo-placeholder::before,
+.vehicle-photo-placeholder::after {
+    position: absolute;
+    width: 18rem;
+    height: 18rem;
+    border: 1px solid rgba(8, 127, 112, 0.07);
+    border-radius: 50%;
+    content: "";
+}
+
+.vehicle-photo-placeholder::before {
+    transform: scale(1.15);
+}
+
+.vehicle-photo-placeholder::after {
+    transform: scale(0.82);
+}
+
+.vehicle-photo-placeholder ::deep .vehicle-type-symbol {
+    z-index: 1;
+    width: min(78%, 250px);
+    max-height: 120px;
+    overflow: visible;
+    stroke: #498d83;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2.4;
+    opacity: 0.88;
+}
+
+.photo-type-label,
+.photo-placeholder-label {
+    z-index: 1;
+    color: #75928b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.photo-type-label {
+    position: absolute;
+    top: 0.9rem;
+    left: 0.9rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid rgba(215, 238, 232, 0.9);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.75);
+    color: #087665;
+}
+
+.photo-placeholder-label {
+    margin-top: 0.7rem;
+    color: #a0b2ae;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+}
+
+.vehicle-details-eyebrow {
+    margin: 0 0 0.5rem;
+    color: #087f70;
+    font-size: 0.7rem;
+    font-weight: 750;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+
+.vehicle-hero-copy h1 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.vehicle-hero-copy .vehicle-edit-title {
+    margin-bottom: 1rem;
+    font-size: 1.55rem;
+}
+
+.vehicle-hero-copy {
+    min-width: 0;
+}
+
+.vehicle-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+
+.vehicle-edit-grid .form-label {
+    margin-bottom: 0.35rem;
+    color: #34445a;
+    font-size: 0.78rem;
+    font-weight: 650;
+}
+
+.vehicle-edit-grid .form-control,
+.vehicle-edit-grid .form-select {
+    min-width: 0;
+    min-height: 2.55rem;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.85rem;
+}
+
+.edit-optional {
+    color: #94a3b8;
+    font-weight: 400;
+}
+
+.vehicle-edit-actions,
+.vehicle-management-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.vehicle-edit-actions {
+    margin-top: 1rem;
+}
+
+.vehicle-management-actions {
+    margin-top: 1.25rem;
+}
+
+.vehicle-management-actions .btn-outline-danger {
+    border-color: #efcaca;
+    color: #a04444;
+}
+
+.vehicle-management-actions .btn-outline-danger:hover {
+    background: #fff3f3;
+    border-color: #e4a8a8;
+}
+
+.vehicle-action-error {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid #f3c6c6;
+    border-radius: 0.8rem;
+    background: #fff5f5;
+    color: #8f3131;
+    font-size: 0.86rem;
+}
+
+.delete-dialog-backdrop {
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(15, 29, 46, 0.48);
+    backdrop-filter: blur(4px);
+}
+
+.delete-dialog {
+    width: min(100%, 440px);
+    padding: 1.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 1.2rem;
+    background: #fff;
+    box-shadow: 0 25px 70px rgba(8, 25, 55, 0.25);
+    text-align: center;
+}
+
+.delete-dialog-icon {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    margin: 0 auto 1rem;
+    place-items: center;
+    border: 1px solid #f0d7b5;
+    border-radius: 1rem;
+    background: #fff5e8;
+    color: #bd7625;
+    font-size: 1.35rem;
+    font-weight: 750;
+}
+
+.delete-dialog .vehicle-details-eyebrow {
+    color: #a56a27;
+}
+
+.delete-dialog h2 {
+    margin: 0;
+    color: #10243e;
+    font-size: 1.35rem;
+}
+
+.delete-dialog > p:not(.vehicle-details-eyebrow):not(.delete-error) {
+    margin: 0.65rem 0 1.3rem;
+    color: #718096;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.delete-error {
+    margin: 0 0 1rem;
+    color: #a04444;
+    font-size: 0.85rem;
+}
+
+.delete-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.65rem;
+}
+
+.delete-dialog-actions .btn-danger {
+    background: #b83d3d;
+    border-color: #b83d3d;
+    box-shadow: 0 6px 16px rgba(184, 61, 61, 0.17);
+}
+
+.delete-dialog-actions .btn-danger:hover {
+    background: #992e2e;
+    border-color: #992e2e;
+}
+
+.vehicle-full-model {
+    margin: 0.55rem 0 1.15rem;
+    color: #64788b;
+    font-size: 1.1rem;
+}
+
+.vehicle-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.vehicle-detail-tag {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    padding: 0.38rem 0.68rem;
+    border: 1px solid #dce8e5;
+    border-radius: 999px;
+    background: #f3faf8;
+    color: #477067;
+    font-size: 0.72rem;
+    font-weight: 650;
+}
+
+.vehicle-added-date {
+    margin: 1.4rem 0 0;
+    color: #93a0ad;
+    font-size: 0.8rem;
+}
+
+.vehicle-trip-section {
+    margin-top: 2.25rem;
+}
+
+.vehicle-trip-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.vehicle-trip-heading h2 {
+    margin: 0;
+    color: #10243e;
+    font-size: 1.5rem;
+}
+
+.vehicle-trip-link {
+    color: #087f70;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.vehicle-trip-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+}
+
+.vehicle-trip-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.vehicle-trip-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e2e9ef;
+    border-radius: 0.95rem;
+    background: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 7px 20px rgba(16, 36, 62, 0.035);
+    color: inherit;
+    text-decoration: none;
+    transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.vehicle-trip-card:hover {
+    transform: translateY(-1px);
+    border-color: #cfe4df;
+    box-shadow: 0 11px 26px rgba(16, 36, 62, 0.075);
+    color: inherit;
+    text-decoration: none;
+}
+
+.vehicle-trip-card:focus-visible {
+    outline: 3px solid rgba(8, 127, 112, 0.45);
+    outline-offset: 3px;
+}
+
+.vehicle-trip-icon {
+    display: grid;
+    width: 2.65rem;
+    height: 2.65rem;
+    place-items: center;
+    border-radius: 0.8rem;
+    background: #eaf7f3;
+}
+
+.vehicle-trip-icon svg {
+    width: 1.6rem;
+    fill: none;
+    stroke: #168b79;
+    stroke-linecap: round;
+    stroke-width: 2.5;
+}
+
+.vehicle-trip-copy {
+    min-width: 0;
+}
+
+.vehicle-trip-copy h3 {
+    overflow: hidden;
+    margin: 0 0 0.2rem;
+    color: #243a53;
+    font-size: 0.98rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vehicle-trip-copy span,
+.vehicle-trip-stats span {
+    color: #8291a1;
+    font-size: 0.76rem;
+}
+
+.vehicle-trip-stats {
+    display: flex;
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.vehicle-trip-stats strong {
+    color: #3d536a;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.vehicle-trips-loading,
+.vehicle-details-loading,
+.vehicle-details-error,
+.no-vehicle-trips {
+    display: flex;
+    min-height: 8rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+    border: 1px solid #e2e9ef;
+    border-radius: 1rem;
+    background: rgba(255, 255, 255, 0.76);
+    color: #718096;
+}
+
+.vehicle-details-loading {
+    min-height: 18rem;
+}
+
+.vehicle-details-error {
+    min-height: 14rem;
+    flex-direction: column;
+    padding: 1.5rem;
+    text-align: center;
+}
+
+.vehicle-details-error p {
+    margin: 0;
+}
+
+.vehicle-details-spinner {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: 0 0 auto;
+    border: 2px solid #d4e7e3;
+    border-top-color: #168b79;
+    border-radius: 50%;
+    animation: vehicle-spin 800ms linear infinite;
+}
+
+.vehicle-trip-error {
+    padding: 0.9rem 1rem;
+    border: 1px solid #f3c6c6;
+    border-radius: 0.8rem;
+    background: #fff5f5;
+    color: #8f3131;
+    font-size: 0.86rem;
+}
+
+.no-vehicle-trips {
+    justify-content: flex-start;
+    padding: 1.1rem;
+}
+
+.no-trips-route {
+    display: grid;
+    width: 2.6rem;
+    height: 2.6rem;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 0.8rem;
+    background: #eff5f5;
+    color: #5a988b;
+    font-size: 1.5rem;
+}
+
+.no-vehicle-trips h3 {
+    margin: 0;
+    color: #34465a;
+    font-size: 0.92rem;
+}
+
+.no-vehicle-trips p {
+    margin: 0.25rem 0 0;
+    color: #8291a1;
+    font-size: 0.8rem;
+}
+
+.vehicle-trip-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    margin-top: 1.1rem;
+    color: #8492a2;
+    font-size: 0.78rem;
+}
+
+.trip-page-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid #dce5ec;
+    border-radius: 0.65rem;
+    background: rgba(255, 255, 255, 0.8);
+    color: #42546a;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.trip-page-button:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+@keyframes vehicle-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 680px) {
+    .vehicle-hero {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    .vehicle-photo-placeholder {
+        min-height: 210px;
+    }
+
+    .vehicle-edit-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 420px) {
+    .vehicle-trip-card {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0.7rem;
+        padding: 0.75rem;
+    }
+
+    .vehicle-trip-stats {
+        grid-column: 2;
+        align-items: flex-start;
+        flex-direction: row;
+        gap: 0.7rem;
+    }
+
+    .vehicle-trip-copy h3 {
+        font-size: 0.9rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vehicle-details-spinner {
+        animation: none;
+    }
+}

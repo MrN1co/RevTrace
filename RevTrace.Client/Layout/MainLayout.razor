@@ -1,16 +1,25 @@
 ﻿@inherits LayoutComponentBase
+
 <div class="page">
-    <div class="sidebar">
-        <NavMenu/>
-    </div>
+    <header class="site-header">
+        <div class="header-content">
+            <a class="brand" href="/" aria-label="RevTrace home">
+                <span class="brand-mark" aria-hidden="true">R</span>
+                <span>RevTrace</span>
+            </a>
+            <NavMenu />
+        </div>
+    </header>
 
     <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
+        <article>
             @Body
         </article>
     </main>
+
+    <footer class="site-footer">
+        <span class="footer-mark" aria-hidden="true">R</span>
+        <span>&copy; @DateTime.Now.Year RevTrace</span>
+        <span class="footer-caption">Made for the road ahead.</span>
+    </footer>
 </div>

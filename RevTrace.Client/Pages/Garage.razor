@@ -1,0 +1,232 @@
+﻿@page "/garage"
+@using RevTrace.Shared.Vehicle
+@inject HttpClient Http
+
+<PageTitle>Garage</PageTitle>
+
+<div class="garage-page">
+    <header class="garage-heading">
+        <span class="garage-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+                <path d="m4 13 1.4-4.2A2 2 0 0 1 7.3 7.5h9.4a2 2 0 0 1 1.9 1.3L20 13v5h-2v-2H6v2H4v-5Z" />
+                <path d="M5 13h14M7.5 10h9M7 13v.1M17 13v.1" />
+            </svg>
+        </span>
+        <p class="eyebrow">Your collection</p>
+        <h1>Your garage</h1>
+        <p class="garage-description">Every ride, all in one place.</p>
+        <button class="btn btn-primary add-vehicle-button" @onclick="ShowAddForm" disabled="@isSaving">
+            <span aria-hidden="true">+</span>
+            Add a vehicle
+        </button>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger garage-alert" role="alert">@errorMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success garage-alert" role="status">@successMessage</div>
+    }
+
+    @if (showAddForm)
+    {
+        <section class="vehicle-form-panel" aria-labelledby="add-vehicle-heading">
+            <div class="panel-heading">
+                <div>
+                    <p class="panel-kicker">New addition</p>
+                    <h2 id="add-vehicle-heading">Add a vehicle</h2>
+                </div>
+                <span class="panel-icon" aria-hidden="true">+</span>
+            </div>
+            <EditForm Model="newVehicle" OnValidSubmit="AddVehicle">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="vehicle-form-grid">
+                    <div>
+                        <label for="vehicle-name" class="form-label">Name</label>
+                        <InputText id="vehicle-name" class="form-control" @bind-Value="newVehicle.Name" required />
+                    </div>
+                    <div>
+                        <label for="vehicle-type" class="form-label">Type</label>
+                        <InputSelect id="vehicle-type" class="form-select" @bind-Value="newVehicle.Type">
+                            @foreach (var type in Enum.GetValues<VehicleTypes>())
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div>
+                        <label for="vehicle-make" class="form-label">Make</label>
+                        <InputText id="vehicle-make" class="form-control" @bind-Value="newVehicle.Make" required />
+                    </div>
+                    <div>
+                        <label for="vehicle-model" class="form-label">Model</label>
+                        <InputText id="vehicle-model" class="form-control" @bind-Value="newVehicle.Model" required />
+                    </div>
+                    <div>
+                        <label for="vehicle-year" class="form-label">Year</label>
+                        <InputNumber id="vehicle-year" class="form-control" @bind-Value="newVehicle.Year" min="1886" max="@DateTime.Now.Year" />
+                    </div>
+                    <div>
+                        <label for="vehicle-vin" class="form-label">VIN <span class="optional-label">(optional)</span></label>
+                        <InputText id="vehicle-vin" class="form-control" @bind-Value="newVehicle.Vin" maxlength="17" />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@isSaving">
+                        @(isSaving ? "Adding..." : "Save vehicle")
+                    </button>
+                    <button class="btn btn-outline-secondary" type="button" @onclick="CancelAdd" disabled="@isSaving">
+                        Cancel
+                    </button>
+                </div>
+            </EditForm>
+        </section>
+    }
+
+    <section class="vehicle-list" aria-labelledby="vehicle-list-heading">
+        <div class="list-heading">
+            <div>
+                <p class="panel-kicker">In the garage</p>
+                <h2 id="vehicle-list-heading">Your vehicles</h2>
+            </div>
+            @if (vehicles is not null && string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <span class="vehicle-count">@vehicles.Count @(vehicles.Count == 1 ? "vehicle" : "vehicles")</span>
+            }
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="loading-state" role="status">
+                <span class="loading-dot"></span>
+                Loading your vehicles...
+            </div>
+        }
+        else if (vehicles is { Count: > 0 })
+        {
+            <div class="vehicle-grid">
+                @foreach (var vehicle in vehicles)
+                {
+                    <a class="vehicle-card" href="@($"/garage/{vehicle.VehicleId}")" @key="vehicle.VehicleId" aria-label="@($"View details for {vehicle.Name}")">
+                        <div class="vehicle-card-top">
+                            <span class="vehicle-type">@vehicle.Type</span>
+                            <span class="vehicle-year">@vehicle.Year</span>
+                        </div>
+                        <div class="vehicle-art" aria-hidden="true">
+                            <VehicleTypeSymbol Type="@vehicle.Type" />
+                        </div>
+                        <h3>@vehicle.Name</h3>
+                        <p class="vehicle-details">@vehicle.Make <span>/</span> @vehicle.Model</p>
+                        <div class="vehicle-card-footer">
+                            <span>View vehicle details</span>
+                            <span class="vehicle-arrow" aria-hidden="true">↗</span>
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+        else if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="empty-state">
+                <span class="empty-icon" aria-hidden="true">+</span>
+                <h3>Room for one more?</h3>
+                <p>Your collection starts with the first vehicle you add.</p>
+                <button class="btn btn-primary" @onclick="ShowAddForm">Add your first vehicle</button>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private List<VehicleListDto>? vehicles;
+    private VehicleCreateDto newVehicle = new();
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool showAddForm;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadVehicles();
+    }
+
+    private async Task LoadVehicles()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            var loadedVehicles = await Http.GetFromJsonAsync<List<VehicleListDto>>("vehicles");
+            if (loadedVehicles is null)
+            {
+                vehicles = [];
+                errorMessage = "The vehicle API returned an empty response.";
+            }
+            else
+            {
+                vehicles = loadedVehicles;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Could not load vehicles. Check that the RevTrace API is running and try again.";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            errorMessage = "The vehicle API returned data that could not be read.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        errorMessage = null;
+        successMessage = null;
+        showAddForm = true;
+    }
+
+    private void CancelAdd()
+    {
+        showAddForm = false;
+        newVehicle = new VehicleCreateDto();
+    }
+
+    private async Task AddVehicle()
+    {
+        isSaving = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            using var response = await Http.PostAsJsonAsync("vehicles", newVehicle);
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = $"Could not add the vehicle (API returned {(int)response.StatusCode}).";
+                return;
+            }
+
+            showAddForm = false;
+            newVehicle = new VehicleCreateDto();
+            successMessage = "Vehicle added to your garage.";
+            await LoadVehicles();
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Could not add the vehicle. Check that the RevTrace API is running and try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

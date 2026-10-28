@@ -1,8 +1,450 @@
 ﻿@page "/"
+@using System.Globalization
+@using System.Text.Json
+@using RevTrace.Shared.Trip
+@using RevTrace.Shared.TripDataframe
+@implements IAsyncDisposable
+@inject HttpClient Http
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Dashboard</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="dashboard-page">
+    <header class="dashboard-heading">
+        <div>
+            <p class="dashboard-eyebrow">Your driving, at a glance</p>
+            <h1>Dashboard</h1>
+            <p class="dashboard-subtitle">A live look at your latest journey.</p>
+        </div>
+        <button class="refresh-button" @onclick="RefreshDashboard" disabled="@isRefreshing" aria-label="Refresh dashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 7v5h-5M4.5 10a7.5 7.5 0 0 1 13-3L20 12M4 17v-5h5m10.5 2a7.5 7.5 0 0 1-13 3L4 12" />
+            </svg>
+            Refresh
+        </button>
+    </header>
 
-Welcome to your new app.
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="dashboard-alert" role="alert">
+            <span>@errorMessage</span>
+            <button class="retry-button" @onclick="RefreshDashboard">Try again</button>
+        </div>
+    }
 
+    @if (isLoading && selectedTrip is null)
+    {
+        <section class="dashboard-loading" role="status">
+            <span class="loading-spinner"></span>
+            <span>Loading your trip...</span>
+        </section>
+    }
+    else if (selectedTrip is null && errorMessage is null)
+    {
+        <section class="no-trip-card">
+            <span class="no-trip-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                    <path d="m7 27 3-9a4 4 0 0 1 3.8-2.8h20.4A4 4 0 0 1 38 18l3 9v9h-5v-4H12v4H7v-9Z" />
+                    <path d="M10 27h28M15 35a3 3 0 1 0 0 .1M33 35a3 3 0 1 0 0 .1" />
+                </svg>
+            </span>
+            <p class="dashboard-eyebrow">Ready when you are</p>
+            <h2>No trips to show yet</h2>
+            <p>Start a trip and your live location and vehicle data will appear here. Your latest completed route will show up here too.</p>
+            <a class="dashboard-link" href="/trips">View trips <span aria-hidden="true">→</span></a>
+        </section>
+    }
+    else if (selectedTrip is not null)
+    {
+        <section class="trip-dashboard" aria-label="Trip dashboard">
+            <div class="trip-summary">
+                <div class="trip-summary-copy">
+                    <div class="trip-status-row">
+                        @if (isActiveTrip)
+                        {
+                            <span class="trip-status live-status"><span class="status-dot"></span>In progress</span>
+                        }
+                        else
+                        {
+                            <span class="trip-status completed-status">Last trip</span>
+                        }
+                        <span class="trip-date">@selectedTrip.StartTime.ToString("ddd, MMM d · h:mm tt")</span>
+                    </div>
+                    <a class="trip-detail-link" href="@($"/trips/{selectedTrip.TripId}")" aria-label="View trip details for @TripTitle">
+                        <h2>@TripTitle</h2>
+                        <span aria-hidden="true">↗</span>
+                    </a>
+                    <p>@(isActiveTrip ? "Your current drive is underway." : "A snapshot of your most recent completed drive.")</p>
+                </div>
+                <a class="all-trips-link" href="/trips">All trips <span aria-hidden="true">↗</span></a>
+            </div>
+
+            <div class="dashboard-content-grid">
+                <section class="map-card" aria-label="Trip route map">
+                    <div class="map-toolbar">
+                        <span class="map-label">
+                            <span class="map-pin" aria-hidden="true"></span>
+                            @(isActiveTrip ? "Current location" : "Trip route")
+                        </span>
+                        @if (projectedRoute.Count > 0)
+                        {
+                            <span class="map-point-count">@projectedRoute.Count points</span>
+                        }
+                    </div>
+                    <div class="map-canvas">
+                        <svg class="route-map" viewBox="0 0 800 440" role="img" aria-label="@MapDescription" preserveAspectRatio="xMidYMid slice">
+                            <defs>
+                                <pattern id="mapGrid" width="42" height="42" patternUnits="userSpaceOnUse">
+                                    <path d="M42 0H0V42" fill="none" stroke="#d7e4e6" stroke-width="1" />
+                                </pattern>
+                                <filter id="routeShadow" x="-30%" y="-30%" width="160%" height="160%">
+                                    <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#087f70" flood-opacity=".22" />
+                                </filter>
+                            </defs>
+                            <rect width="800" height="440" fill="#edf4f2" />
+                            <rect width="800" height="440" fill="url(#mapGrid)" />
+                            <g class="map-streets">
+                                <path d="M-30 92 210 38l185 71 160-52 280 70M-40 258l223-52 188 94 203-55 258 78M66-30l64 183-42 151 95 176M354-20l-32 161 82 141-22 184M622-30l-68 170 71 115-21 207M-20 385l224-69 189 57 159-68 282 35" />
+                                <path d="m-20 162 206 48 100-90 165 32 127-86 178 41M116 450l45-127 152-47 148 92 70-79 183 34" />
+                            </g>
+                            <g class="map-parks">
+                                <path d="m505 25 92-23 48 54-25 56-97 14-39-43zM37 294l102-26 40 46-28 82-105-11-31-43zM672 258l87-20 44 54-37 68-101-10-21-47z" />
+                            </g>
+                            @if (projectedRoute.Count > 1)
+                            {
+                                <polyline class="route-shadow" points="@RouteLine" />
+                                <polyline class="route-line" points="@RouteLine" />
+                            }
+                            @if (projectedRoute.Count > 0)
+                            {
+                                var startPoint = projectedRoute[0];
+                                var endPoint = projectedRoute[^1];
+                                @if (!isActiveTrip && projectedRoute.Count > 1)
+                                {
+                                    <circle class="route-start" cx="@SvgNumber(startPoint.X)" cy="@SvgNumber(startPoint.Y)" r="7" />
+                                }
+                                @if (isActiveTrip)
+                                {
+                                    <circle class="current-location-halo" cx="@SvgNumber(endPoint.X)" cy="@SvgNumber(endPoint.Y)" r="15" />
+                                    <circle class="current-location-dot" cx="@SvgNumber(endPoint.X)" cy="@SvgNumber(endPoint.Y)" r="7" />
+                                }
+                                else
+                                {
+                                    <circle class="route-end-halo" cx="@SvgNumber(endPoint.X)" cy="@SvgNumber(endPoint.Y)" r="11" />
+                                    <circle class="route-end-dot" cx="@SvgNumber(endPoint.X)" cy="@SvgNumber(endPoint.Y)" r="5" />
+                                }
+                            }
+                        </svg>
+                        @if (projectedRoute.Count == 0)
+                        {
+                            <div class="map-empty">
+                                <span class="map-empty-pin" aria-hidden="true">⌖</span>
+                                <span>@(isActiveTrip ? "Waiting for location data" : "No route data recorded")</span>
+                            </div>
+                        }
+                        <div class="map-legend">
+                            @if (isActiveTrip)
+                            {
+                                <span><i class="legend-live"></i>Current position</span>
+                            }
+                            else if (projectedRoute.Count > 0)
+                            {
+                                <span><i class="legend-start"></i>Start</span>
+                                <span><i class="legend-finish"></i>Finish</span>
+                            }
+                        </div>
+                    </div>
+                    @if (isActiveTrip && CurrentLocation is not null)
+                    {
+                        <div class="location-readout">
+                            <span>Last location update</span>
+                            <strong>@CurrentLocation.TimeStamp.ToString("h:mm:ss tt")</strong>
+                        </div>
+                    }
+                </section>
+
+                <aside class="trip-stats-panel" aria-label="Trip statistics">
+                    <div class="stats-heading">
+                        <p class="dashboard-eyebrow">Trip insights</p>
+                        <span class="stats-icon" aria-hidden="true">↗</span>
+                    </div>
+                    <div class="primary-stat">
+                        <span class="stat-label">@(isActiveTrip ? "Elapsed time" : "Duration")</span>
+                        <strong>@FormatDuration(TripDuration)</strong>
+                        <span class="stat-caption">@(isActiveTrip ? "Since trip started" : "Total driving time")</span>
+                    </div>
+                    <div class="stats-divider"></div>
+                    <div class="secondary-stat">
+                        <span class="stat-label">@(isActiveTrip ? "Current speed" : "Average speed")</span>
+                        <strong>@FormatMetric(isActiveTrip ? CurrentSpeed : AverageSpeed, "km/h")</strong>
+                    </div>
+                    <div class="secondary-stat">
+                        <span class="stat-label">@(isActiveTrip ? "Current RPM" : "Peak RPM")</span>
+                        <strong>@FormatMetric(isActiveTrip ? CurrentRpm : MaximumRpm, "rpm")</strong>
+                    </div>
+                    <div class="secondary-stat">
+                        <span class="stat-label">Distance</span>
+                        <strong>@FormatDistance(selectedTrip.Distance)</strong>
+                    </div>
+                    <div class="stats-note">
+                        <span class="note-icon" aria-hidden="true">i</span>
+                        @if (isActiveTrip)
+                        {
+                            <span>Live data refreshes every 10 seconds.</span>
+                        }
+                        else
+                        {
+                            <span>Peak speed: <strong>@FormatMetric(MaximumSpeed, "km/h")</strong><br />Average RPM: <strong>@FormatMetric(AverageRpm, "rpm")</strong></span>
+                        }
+                    </div>
+                </aside>
+            </div>
+
+            @if (isActiveTrip)
+            {
+                <section class="live-telemetry" aria-label="Live vehicle telemetry">
+                    <div class="telemetry-heading">
+                        <span class="live-indicator"><span class="status-dot"></span>Live telemetry</span>
+                        @if (CurrentSample is not null)
+                        {
+                            <span class="telemetry-updated">Updated @CurrentSample.TimeStamp.ToString("h:mm:ss tt")</span>
+                        }
+                    </div>
+                    <div class="telemetry-grid">
+                        <div class="telemetry-item">
+                            <span class="telemetry-icon speed-icon" aria-hidden="true">↗</span>
+                            <div>
+                                <span class="telemetry-label">Speed</span>
+                                <strong>@FormatMetric(CurrentSpeed, "km/h")</strong>
+                            </div>
+                        </div>
+                        <div class="telemetry-item">
+                            <span class="telemetry-icon rpm-icon" aria-hidden="true">◉</span>
+                            <div>
+                                <span class="telemetry-label">Engine speed</span>
+                                <strong>@FormatMetric(CurrentRpm, "rpm")</strong>
+                            </div>
+                        </div>
+                        <div class="telemetry-item">
+                            <span class="telemetry-icon temp-icon" aria-hidden="true">°</span>
+                            <div>
+                                <span class="telemetry-label">Coolant</span>
+                                <strong>@FormatMetric(CurrentCoolantTemp, "°C")</strong>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
+    private TripListDto? selectedTrip;
+    private List<TripDataframeDto> dataframes = [];
+    private List<TripDataframeRouteDto> routeData = [];
+    private List<MapPoint> projectedRoute = [];
+    private bool isLoading = true;
+    private bool isRefreshing;
+    private bool hasLoaded;
+    private string? errorMessage;
+    private CancellationTokenSource? refreshCancellation;
+    private Task? refreshTask;
+
+    private bool isActiveTrip => selectedTrip?.EndTime is null;
+    private TripDataframeDto? CurrentSample => dataframes.LastOrDefault();
+    private TripDataframeRouteDto? CurrentLocation => routeData.LastOrDefault(point => point.Latitude is not null && point.Longitude is not null);
+    private double? CurrentSpeed => CurrentSample?.Speed;
+    private double? CurrentRpm => CurrentSample?.Rpm;
+    private double? CurrentCoolantTemp => CurrentSample?.CoolantTemp;
+    private double? AverageSpeed => Average(dataframes.Select(frame => frame.Speed));
+    private double? AverageRpm => Average(dataframes.Select(frame => frame.Rpm));
+    private double? MaximumSpeed => Maximum(dataframes.Select(frame => frame.Speed));
+    private double? MaximumRpm => Maximum(dataframes.Select(frame => frame.Rpm));
+    private TimeSpan? TripDuration => selectedTrip is null
+        ? null
+        : selectedTrip.EndTime is { } endTime
+            ? endTime - selectedTrip.StartTime
+            : DateTime.Now - selectedTrip.StartTime;
+    private string TripTitle => string.IsNullOrWhiteSpace(selectedTrip?.Title)
+        ? "Untitled drive"
+        : selectedTrip.Title;
+    private string MapDescription => projectedRoute.Count == 0
+        ? "Map showing no recorded trip coordinates."
+        : isActiveTrip
+            ? $"Map showing the active trip route with {projectedRoute.Count} recorded locations and the current position."
+            : $"Map showing the last trip route with {projectedRoute.Count} recorded locations.";
+    private string RouteLine => string.Join(" ", projectedRoute.Select(point => $"{SvgNumber(point.X)},{SvgNumber(point.Y)}"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshDashboard();
+        refreshCancellation = new CancellationTokenSource();
+        refreshTask = RefreshLoop(refreshCancellation.Token);
+    }
+
+    private async Task RefreshLoop(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(RefreshDashboard);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task RefreshDashboard()
+    {
+        if (isRefreshing)
+            return;
+
+        isRefreshing = true;
+        isLoading = !hasLoaded;
+
+        errorMessage = null;
+
+        try
+        {
+            var trips = await Http.GetFromJsonAsync<List<TripListDto>>("trips?page=1&pageSize=100")
+                        ?? throw new JsonException("The trips API returned an empty response.");
+            var activeTrip = trips
+                .Where(trip => trip.EndTime is null)
+                .OrderByDescending(trip => trip.StartTime)
+                .FirstOrDefault();
+            var latestCompletedTrip = trips
+                .Where(trip => trip.EndTime is not null)
+                .OrderByDescending(trip => trip.EndTime)
+                .FirstOrDefault();
+            var tripToShow = activeTrip ?? latestCompletedTrip;
+
+            if (tripToShow is null)
+            {
+                selectedTrip = null;
+                dataframes = [];
+                routeData = [];
+                projectedRoute = [];
+                return;
+            }
+
+            var loadedFrames = await Http.GetFromJsonAsync<List<TripDataframeDto>>($"dataframes/{tripToShow.TripId}")
+                               ?? throw new JsonException("The telemetry API returned an empty response.");
+            var loadedRoute = await Http.GetFromJsonAsync<List<TripDataframeRouteDto>>($"dataframes/route/{tripToShow.TripId}")
+                              ?? throw new JsonException("The route API returned an empty response.");
+
+            selectedTrip = tripToShow;
+            dataframes = loadedFrames.OrderBy(frame => frame.TimeStamp).ToList();
+            routeData = loadedRoute
+                .Where(point => point.Latitude is not null && point.Longitude is not null)
+                .OrderBy(point => point.TimeStamp)
+                .ToList();
+            projectedRoute = ProjectRoute(routeData);
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Couldn't load trip data. Check that the RevTrace API is running, then try again.";
+        }
+        catch (JsonException)
+        {
+            errorMessage = "The trip API returned data that couldn't be read.";
+        }
+        finally
+        {
+            isLoading = false;
+            hasLoaded = true;
+            isRefreshing = false;
+        }
+    }
+
+    private static List<MapPoint> ProjectRoute(IReadOnlyList<TripDataframeRouteDto> points)
+    {
+        var coordinates = points
+            .Where(point => point.Latitude is { } latitude && point.Longitude is { } longitude
+                            && double.IsFinite(latitude) && double.IsFinite(longitude)
+                            && latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180)
+            .Select(point => (Latitude: point.Latitude!.Value, Longitude: point.Longitude!.Value))
+            .ToList();
+
+        if (coordinates.Count == 0)
+            return [];
+
+        var minLatitude = coordinates.Min(point => point.Latitude);
+        var maxLatitude = coordinates.Max(point => point.Latitude);
+        var minLongitude = coordinates.Min(point => point.Longitude);
+        var maxLongitude = coordinates.Max(point => point.Longitude);
+        var meanLatitudeRadians = ((minLatitude + maxLatitude) / 2) * Math.PI / 180;
+        var longitudeScale = Math.Max(Math.Cos(meanLatitudeRadians), 0.01);
+        var latitudeRange = Math.Max(maxLatitude - minLatitude, 0.0001);
+        var longitudeRange = Math.Max((maxLongitude - minLongitude) * longitudeScale, 0.0001);
+        var scale = Math.Min(740 / longitudeRange, 380 / latitudeRange);
+        var projectedWidth = longitudeRange * scale;
+        var projectedHeight = latitudeRange * scale;
+        var offsetX = (800 - projectedWidth) / 2;
+        var offsetY = (440 - projectedHeight) / 2;
+
+        return coordinates.Select(point => new MapPoint(
+            offsetX + (point.Longitude - minLongitude) * longitudeScale * scale,
+            440 - offsetY - (point.Latitude - minLatitude) * scale)).ToList();
+    }
+
+    private static double? Average(IEnumerable<short?> values)
+    {
+        var samples = values.Where(value => value.HasValue).Select(value => (double)value!.Value).ToList();
+        return samples.Count == 0 ? null : samples.Average();
+    }
+
+    private static double? Average(IEnumerable<int?> values)
+    {
+        var samples = values.Where(value => value.HasValue).Select(value => (double)value!.Value).ToList();
+        return samples.Count == 0 ? null : samples.Average();
+    }
+
+    private static double? Maximum(IEnumerable<short?> values)
+    {
+        var samples = values.Where(value => value.HasValue).Select(value => (double)value!.Value).ToList();
+        return samples.Count == 0 ? null : samples.Max();
+    }
+
+    private static double? Maximum(IEnumerable<int?> values)
+    {
+        var samples = values.Where(value => value.HasValue).Select(value => (double)value!.Value).ToList();
+        return samples.Count == 0 ? null : samples.Max();
+    }
+
+    private static string SvgNumber(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string FormatMetric(double? value, string unit) =>
+        value is null ? $"— {unit}" : $"{Math.Round(value.Value):N0} {unit}";
+
+    private static string FormatDistance(int distance) =>
+        distance <= 0 ? "—" : $"{distance / 1000d:0.0} km";
+
+    private static string FormatDuration(TimeSpan? duration)
+    {
+        if (duration is null || duration < TimeSpan.Zero)
+            return "—";
+
+        var value = duration.Value;
+        return value.TotalHours >= 1
+            ? $"{(int)value.TotalHours}h {value.Minutes:D2}m"
+            : $"{value.Minutes}m {value.Seconds:D2}s";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (refreshCancellation is not null)
+        {
+            await refreshCancellation.CancelAsync();
+            if (refreshTask is not null)
+                await refreshTask;
+            refreshCancellation.Dispose();
+        }
+
+    }
+
+    private sealed record MapPoint(double X, double Y);
+}
