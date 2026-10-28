@@ -26,6 +26,26 @@ public class TripService(TraceContext context)
             .ToListAsync();
     }
 
+    public async Task<List<TripListDto>> GetVehicleTripListAsync(Guid vehicleId, int page, int pageSize)
+    {
+        return await context.Trips
+            .Where(trip => trip.VehicleId == vehicleId && trip.EndTime != null)
+            .OrderByDescending(trip => trip.StartTime)
+            .Skip(pageSize * (page - 1))
+            .Take(pageSize)
+            .Select(trip => new TripListDto
+            {
+                TripId = trip.TripId,
+                VehicleId = trip.VehicleId,
+                Title = trip.Title,
+                StartTime = trip.StartTime,
+                EndTime = trip.EndTime,
+                Distance = trip.Distance
+            })
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
     public async Task<TripDetailsDto?> GetTripAsync(Guid tripId)
     {
         var trip = await context.Trips.AsNoTracking().FirstOrDefaultAsync(t => t.TripId == tripId);
@@ -100,5 +120,39 @@ public class TripService(TraceContext context)
             EndTime = tripToUpdate.EndTime,
             Distance = tripToUpdate.Distance
         };
+    }
+
+    public async Task<TripAverageDto?> CompleteTrip(Guid tripId)
+    {
+        var trip = await context.Trips.FindAsync(tripId);
+        
+        if (trip == null)
+            return null;
+
+        if (trip.Dataframes.Count == 0)
+        {
+            trip.IsCompleted = true;
+            return null;
+        }
+        
+        await ComputeTripSummaries(trip);
+        trip.IsCompleted = true;
+
+        return new TripAverageDto
+        {
+            TripId = trip.TripId,
+            AverageSpeed = trip.AverageSpeed,
+            AverageRpm = trip.AverageRpm,
+            Duration = trip.Duration
+        };
+    }
+
+    public async Task ComputeTripSummaries(Trip trip)
+    {
+        trip.AverageSpeed = trip.Dataframes.Aggregate(0, (current, tripDataframe) => (current + (tripDataframe.Speed ?? 0))/trip.Dataframes.Count);
+        trip.AverageRpm = (int)(trip.Dataframes.Average(df => df.Rpm) ?? 0);
+        trip.Duration = trip.EndTime - trip.StartTime;
+        
+        await context.SaveChangesAsync();
     }
 }

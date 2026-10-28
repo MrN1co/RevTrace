@@ -37,6 +37,7 @@ public class VehicleService(TraceContext context)
 
         return new VehicleDetailsDto
         {
+            VehicleId = vehicle.VehicleId,
             Name = vehicle.Name,
             Type = vehicle.Type,
             Make = vehicle.Make,
@@ -97,12 +98,14 @@ public class VehicleService(TraceContext context)
         vehicleToUpdate.Type = dto.Type;
         vehicleToUpdate.Make = dto.Make;
         vehicleToUpdate.Model =  dto.Model;
+        vehicleToUpdate.Year = dto.Year;
         vehicleToUpdate.Vin = dto.Vin;
 
         await context.SaveChangesAsync();
 
         return new VehicleDetailsDto
         {
+            VehicleId = vehicleToUpdate.VehicleId,
             Name = vehicleToUpdate.Name,
             Type = vehicleToUpdate.Type,
             Make = vehicleToUpdate.Make,

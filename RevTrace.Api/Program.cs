@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RevTrace.Api.Data;
+using RevTrace.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,13 +11,22 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddCors();
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                    ?? throw new InvalidOperationException("Cors:AllowedOrigins must be configured.");
+builder.Services.AddCors(options => options.AddPolicy("Client", policy =>
+    policy.WithOrigins(allowedOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
 
 builder.Services.AddDbContext<TraceContext>(options => options.UseNpgsql(
         builder.Configuration.GetConnectionString("TraceContext"),
         ntsOptions => ntsOptions.UseNetTopologySuite()
     )
 );
+
+builder.Services.AddScoped<TripService>();
+builder.Services.AddScoped<VehicleService>();
+builder.Services.AddScoped<TripDataframeService>();
 
 
 var app = builder.Build();
@@ -31,11 +41,14 @@ if (app.Environment.IsDevelopment())
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<TraceContext>();
-    context.Database.EnsureCreated();
+    var canConnect = await context.Database.CanConnectAsync();
+    Console.WriteLine($"{canConnect}");
+    await context.Database.MigrateAsync();
     DbInitializer.Initialize(context);
 }
-
 app.UseHttpsRedirection();
+
+app.UseCors("Client");
 
 app.UseAuthorization();
 

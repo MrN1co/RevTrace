@@ -7,7 +7,7 @@ namespace RevTrace.Api.Models;
 
 public class Vehicle
 {
-    public Guid VehicleId =>  Guid.NewGuid();
+    public Guid VehicleId { get; private set;} =  Guid.NewGuid();
 
     [MaxLength(50)]
     public string Name { get; set; } = "";
@@ -23,6 +23,8 @@ public class Vehicle
     [StringLength(17)]
     public string Vin { get; set; } = "";
     
-    public DateTime CreatedAt { get; } = DateTime.Now;
+    public DateTime CreatedAt { get; private set;} = DateTime.UtcNow;
     
+    //Navigation property
+    public ICollection<Trip> Trips { get; set;} = new List<Trip>();
 }

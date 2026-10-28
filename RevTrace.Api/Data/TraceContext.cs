@@ -13,7 +13,20 @@ public class TraceContext(DbContextOptions<TraceContext> options) : DbContext(op
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<Vehicle>().ToTable("Vehicle");
+        modelBuilder.Entity<Vehicle>()
+            .HasMany(vehicle => vehicle.Trips)
+            .WithOne()
+            .HasForeignKey(trip => trip.VehicleId)
+            .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Trip>().ToTable("Trip");
+
         modelBuilder.Entity<TripDataframe>().ToTable("TripDataframe");
+        modelBuilder.Entity<TripDataframe>()
+            .HasKey(td => new { td.TripId, td.TimeStamp });
+        modelBuilder.Entity<TripDataframe>()
+            .HasOne(td => td.Trip)
+            .WithMany(t => t.Dataframes)
+            .HasForeignKey(td => td.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

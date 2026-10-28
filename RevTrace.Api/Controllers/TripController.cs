@@ -13,6 +13,15 @@ public class TripController(TripService service) :ControllerBase
         return Ok(await service.GetTripListAsync(page, pageSize));
     }
 
+    [HttpGet("vehicle/{vehicleId:guid}")]
+    public async Task<IActionResult> GetVehicleTrips(Guid vehicleId, int page = 1, int pageSize = 10)
+    {
+        if (vehicleId == Guid.Empty || page < 1 || pageSize is < 1 or > 100)
+            return BadRequest();
+
+        return Ok(await service.GetVehicleTripListAsync(vehicleId, page, pageSize));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetTrip(Guid id)
     {
@@ -32,12 +41,15 @@ public class TripController(TripService service) :ControllerBase
     {
         var newTrip = service.CreateTrip(trip);
         
-        return CreatedAtAction(nameof(CreateTrip), new { id = newTrip.TripId }, null);
+        return CreatedAtAction(nameof(CreateTrip), new { id = newTrip.TripId }, trip);
     }
 
     [HttpPut]
     public async Task<IActionResult> UpdateTrip([FromBody] TripListDto trip)
     {
+        if (trip.StartTime == default || (trip.EndTime is { } endTime && endTime < trip.StartTime))
+            return BadRequest("Trip end time must be after its start time.");
+
         var updatedTrip = await service.UpdateTrip(trip);
         
         if(updatedTrip == null)
@@ -54,5 +66,16 @@ public class TripController(TripService service) :ControllerBase
             return NoContent();
         }
         return NotFound();
+    }
+
+    [HttpGet("/complete/{id:guid}")]
+    public async Task<IActionResult> CompleteTrip(Guid id)
+    {
+        var trip = await service.CompleteTrip(id);
+        if (trip == null)
+        {
+            return NotFound();    
+        }
+        return Ok();
     }
 }

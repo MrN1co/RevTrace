@@ -4,7 +4,7 @@ using RevTrace.Shared.Vehicle;
 
 namespace RevTrace.Api.Controllers;
 
-[ApiController, Route("vehicle")]
+[ApiController, Route("vehicles")]
 public class VehicleController(VehicleService service) : ControllerBase
 {
     [HttpGet]
@@ -16,7 +16,7 @@ public class VehicleController(VehicleService service) : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<VehicleDetailsDto>> GetById(Guid id)
     {
-        if (id != Guid.Empty)
+        if (id == Guid.Empty)
             return BadRequest();
         
         var vehicle = await service.GetById(id);
